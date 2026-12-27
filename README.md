@@ -27,7 +27,7 @@ Both modes keep the desk fixed, so the model never has to hunt for the basics.
 
 Each step DSH resolves the model-visible tools from the registry as the agent sees it: the prompt renders those declarations, and a call the step did not declare fails as `UNKNOWN_TOOL`. So the plugin shrinks the table where the agent's own view is defined — it restricts the agent's scope with `ctx.tools.restrict()`:
 
-- **Drawer mode** admits only the desk set plus three bridge tools — `find_tool`, `describe_tool`, `use_tool`;
+- **Drawer mode** admits only the desk set plus four bridge tools — `find_tool`, `describe_tool`, `use_tool`, `mcp_instructions`;
 - **Desk mode** also admits whatever this agent already looked up or called (the oldest goes back into the drawer past the desk size);
 - the hidden names are listed in a compact **tool drawer** note in the system prompt, with the cheapest way to fetch one: a known name and arguments go straight to `use_tool`, a known name on its own comes back with that tool's parameter schema, and only an unknown name needs `find_tool`;
 - `use_tool` lifts the restriction for its own dispatch and puts it back afterwards, so it still runs through the normal tool pipeline: approvals, timeouts and result rendering — images included — behave exactly like a direct call.
@@ -50,7 +50,7 @@ Then add `dsh-tool-drawer` to `dsh.profile.bundles` in the profile's `package.js
 
 ## Settings
 
-**Settings → Tool drawer**: enable switch, mode, desk tools, desk size, search results, agent rules, MCP instruction offloading.
+**Settings → Tool drawer**: enable switch, mode, desk tools, desk size, search results, agent rules, MCP instruction offloading. The same panel also renders on the Plugins page: open the **dsh-tool-drawer** bundle and its **Settings** tab.
 
 Desk tools accept **prefix wildcards**: an entry ending in `*` matches every tool whose name starts with that prefix. `mcp__comfy-mcp__*` keeps a whole MCP server's tools on the desk in one line, while an exact name like `read` still matches only itself — the two can be mixed freely in one list. Each agent rule carries its own desk-tool list with the same syntax.
 
@@ -65,12 +65,13 @@ The panel follows DSH's language: English by default; DSH's Chinese locale (incl
 
 ## Compatibility
 
-| DSH | Verified |
-|---|---|
-| 0.3.0-rc.4 | 2026-12-21 |
-| 0.3.0-rc.1 | 2026-12-13 |
+Each row pairs a DSH version range — the arms `@deepseek-ai/dsh-*` peers and `engines.dsh` carry — with the plugin releases verified inside it. Older lines are capped at the next line's start (`<x.y.z-0`), so versions outside the verified lines are visibly excluded — npm/pnpm warns at install and DSH reports `incompatible-version` at startup. The newest line stays open, so a future DSH release that doesn't touch the seams still loads; a changed seam makes the plugin step aside instead of breaking your session. `dsh.verifiedWith` records the newest verified build.
 
-Plugin 0.2.0 and later target DSH 0.3. DSH 0.2 removed the `tools.resolve()` seam this plugin used to wrap, so the 0.1.x line stops at 0.2.2-rc.5.
+| DSH version range | Plugin version | Notes |
+|---|---|---|
+| `>=0.4.0-rc.1` | 0.4.2 – 0.4.3 | ✅ Verified |
+| `>=0.3.0-rc.1 <0.4.0-0` | 0.2.0 – 0.4.1 | ✅ Verified |
+| `<0.3.0-rc.1` | 0.1.0 – 0.1.2 | ✅ Verified |
 
 ## Notes
 

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import semver from 'semver'
 
 const root = new URL('../', import.meta.url)
 const read = (name) => readFileSync(new URL(name, root), 'utf8')
@@ -8,6 +9,9 @@ const read = (name) => readFileSync(new URL(name, root), 'utf8')
 const pkg = JSON.parse(read('package.json'))
 const english = read('README.md')
 const chinese = read('README-zh.md')
+
+/** The machine-readable verified build, the single source of truth for the docs tests. */
+const verified = pkg.dsh?.verifiedWith
 
 /** Pull the MESSAGES literal out of the client bundle without executing it. */
 function clientMessages() {
@@ -88,4 +92,50 @@ test('every shipped documentation file exists', () => {
   }
   assert.ok(pkg.files.includes('README.md'))
   assert.ok(pkg.files.includes('README-zh.md'))
+})
+
+// The peer convention, shared with dsh-compaction-policy: every `@deepseek-ai/dsh-*`
+// peer carries one arm per verified DSH line — `>=` the line's first verified
+// release — each capped at the next line's start (`<x.y.z-0`) except the newest
+// line, which stays open so a future DSH release that doesn't touch the seams still
+// loads. All dsh peers carry the identical string.
+test('every harness peer is one arm per verified line, capped but for the newest, and admits the verified build', () => {
+  const peers = Object.entries(pkg.peerDependencies ?? {}).filter(([name]) =>
+    /^@deepseek-ai\/dsh(-|$)/.test(name),
+  )
+  assert.ok(peers.length > 0, 'the plugin consumes harness services, so it declares harness peers')
+  const ranges = new Set(peers.map(([, range]) => range))
+  assert.equal(ranges.size, 1, 'the harness peers must move together')
+  for (const [name, range] of peers) {
+    const arms = range.split('||').map((part) => part.trim())
+    arms.forEach((arm, index) => {
+      assert.match(arm, /^>=[\d.]+(?:-[\w.]+)?(?: <[\d.]+-0)?$/, `${name} arm "${arm}" must be ">=first-verified" or ">=first-verified <next-line-0"`)
+      if (index < arms.length - 1) {
+        assert.ok(arm.includes(' <'), `${name} arm "${arm}" must be capped at the next line's start; only the newest line stays open`)
+      }
+    })
+    assert.ok(
+      semver.satisfies(verified, range, { includePrerelease: true }),
+      `${name} (${range}) must admit the verified build ${verified}`,
+    )
+    // The loader's check passes includePrerelease, but npm and pnpm use the default
+    // semantics, where a prerelease only matches a comparator on its own tuple. One
+    // union arm per verified line is what keeps installs warning-free.
+    assert.ok(
+      semver.satisfies(verified, range),
+      `${name} (${range}) must also admit ${verified} under npm's default semver`,
+    )
+  }
+})
+
+test('the browser-half peers and imports stay declared', () => {
+  const peers = pkg.peerDependencies ?? {}
+  for (const name of [
+    'react',
+    '@deepseek-ai/schemastery',
+    '@deepseek-ai/dsh-client-ui-settings',
+    '@deepseek-ai/dsh-client-ui-primitives',
+  ]) {
+    assert.ok(peers[name], `${name} must stay a declared peer`)
+  }
 })
