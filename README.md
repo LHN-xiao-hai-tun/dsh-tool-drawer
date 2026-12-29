@@ -73,6 +73,8 @@ Each row pairs a DSH version range — the arms `@deepseek-ai/dsh-*` peers and `
 | `>=0.3.0-rc.1 <0.4.0-0` | 0.2.0 – 0.4.1 | ✅ Verified |
 | `<0.3.0-rc.1` | 0.1.0 – 0.1.2 | ✅ Verified |
 
+_Last verified: DSH `0.4.0-rc.2` (previously `0.4.0-rc.1`, `0.3.0-rc.4`, `0.3.0-rc.1`)._
+
 ## Notes
 
 - A direct call to a drawer tool by its real name still fails with `UNKNOWN_TOOL`, but the error now carries the retrieval route: it tells the model the tool sits in the drawer and to go through `use_tool` (with `describe_tool` first if the arguments are unsure), so an agent that never read the manifest can still recover.
