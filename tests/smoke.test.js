@@ -498,6 +498,8 @@ function ptcHarness() {
   const bridge = new Map()
   const listeners = new Map()
   const executed = []
+  let inFlight = 0
+  let peakInFlight = 0
   const denied = new WeakMap()
   const all = () => [...base, ...bridge.values()]
   const visibleFor = (agent) => {
@@ -531,7 +533,13 @@ function ptcHarness() {
             return { kind: 'dispatch', exec: { ...input, definition } }
           },
           async dispatch(exec) {
+            inFlight += 1
+            if (inFlight > peakInFlight) peakInFlight = inFlight
             executed.push({ callId: exec.callId, name: exec.name, arguments: exec.arguments, agent: exec.agent })
+            // A real dispatch evaluates a program in the PTC runtime; give an
+            // overlapping call time to collide if nothing serializes them.
+            await new Promise((resolve) => setTimeout(resolve, 5))
+            inFlight -= 1
             return {
               kind: 'post-result',
               result: { isError: false, content: [{ type: 'text', text: `ran ${exec.name} with ${JSON.stringify(exec.arguments)}` }] },
@@ -586,7 +594,7 @@ function ptcHarness() {
     const handler = listeners.get(name)
     return handler === undefined ? undefined : handler(payload, () => {})
   }
-  return { registered: bridge, tools, agent, emit, executed }
+  return { registered: bridge, tools, agent, emit, executed, peak: () => peakInFlight }
 }
 
 test('use_tool dispatches a PTC program binding through the root pipeline and restores the drawer', async () => {
@@ -609,4 +617,20 @@ test('use_tool dispatches a PTC program binding through the root pipeline and re
   assert.equal(call.name, 'mcp__comfy-mcp__generate_image')
   assert.deepEqual(call.arguments, { prompt: 'cat' })
   assert.equal(host.tools.getRegistration('mcp__comfy-mcp__generate_image', agent), undefined, 'the drawer closes again after the dispatch')
+})
+
+test('concurrent use_tool calls queue behind one PTC runtime slot', async () => {
+  const host = ptcHarness()
+  const agent = host.agent()
+  host.emit('agent/created', { agent })
+  const bridge = host.registered.get('use_tool')
+  const call = (prompt) =>
+    bridge.execute({ name: 'mcp__comfy-mcp__generate_image', arguments: { prompt } }, exec({ agent }))
+  const [first, second] = await Promise.all([call('a'), call('b')])
+  assert.equal(first.isError, false)
+  assert.equal(second.isError, false)
+  assert.match(first.text, /ran mcp__comfy-mcp__generate_image with {"prompt":"a"}/)
+  assert.match(second.text, /ran mcp__comfy-mcp__generate_image with {"prompt":"b"}/)
+  assert.equal(host.executed.length, 2)
+  assert.equal(host.peak(), 1, 'the persistent PTC runtime never sees two dispatches at once')
 })
